@@ -1,0 +1,44 @@
+# Robot Sensor Fusion & 4-Way Obstacle Avoidance Parameters
+
+topics:
+  image: "/camera/rgb/image_raw"
+  camera_info: "/camera/rgb/camera_info"
+  scan: "/scan"
+  cmd_vel: "/cmd_vel"
+  debug_image: "/fusion/debug_image"
+  target_marker: "/fusion/target_marker"
+
+frames:
+  base_frame: "base_footprint"
+  camera_frame: "camera_rgb_optical_frame"
+
+vision:
+  # HSV thresholds for red object detection
+  lower_red1: [0, 100, 100]
+  upper_red1: [10, 255, 255]
+  lower_red2: [160, 100, 100]
+  upper_red2: [179, 255, 255]
+  min_contour_area: 250
+
+lidar_fusion:
+  # Orthogonal ray tolerance (meters) for camera-LiDAR point-to-ray matching
+  ray_tolerance_m: 0.20
+
+motion:
+  # Velocities
+  forward_speed: 0.15
+  evasive_speed: 0.08
+  reverse_speed: 0.10
+  turn_speed: 0.40
+  search_turn_speed: 0.25
+
+  # Calibrated 4-Way Distance Thresholds (meters)
+  front_threshold: 0.55
+  front_emergency_threshold: 0.25
+  side_threshold: 0.35
+  side_danger_threshold: 0.25
+  back_threshold: 0.30
+  target_stop_distance: 0.55
+
+  # Search behavior
+  search_if_lost: true

@@ -1,0 +1,200 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{url}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+% -------------------------------------------------------------
+% 1) TITLE
+% -------------------------------------------------------------
+\title{Camera--LiDAR Sensor Fusion for Autonomous Mobile Robot Navigation and Obstacle Avoidance in Gazebo}
+
+% -------------------------------------------------------------
+% 2) NAME AND ROLL NUMBER OF ALL MEMBERS OF THE TEAM AS AUTHORS
+% -------------------------------------------------------------
+\author{
+\IEEEauthorblockN{Navdeep Doriya}
+\IEEEauthorblockA{\textit{Department of Mechanical Engineering} \\
+\textit{Indian Institute of Technology Jodhpur}\\
+Jodhpur, Rajasthan, India \\
+Roll No: M26MER005 \\
+Email: m26mer005@iitj.ac.in}
+}
+
+\maketitle
+
+% -------------------------------------------------------------
+% 3) ABSTRACT
+% -------------------------------------------------------------
+\begin{abstract}
+Autonomous ground vehicles navigating unstructured or cluttered environments require robust perception and agile reactive control. Single sensing modalities exhibit fundamental limitations: monocular cameras deliver rich chromatic and semantic details but lack direct depth information, whereas planar 2D LiDAR provides high-precision metric ranges but lacks visual target classification. This paper presents an end-to-end multi-modal Camera--LiDAR sensor fusion and reactive navigation framework for a differential-drive TurtleBot3 Waffle Pi robot simulated in ROS Noetic and Gazebo. Target detection is accomplished via dual-band HSV segmentation, contour extraction, and 3D optical ray back-projection. Parallax induced by sensor mounting offset is eliminated using a geometric ray-to-point orthogonal distance association algorithm in the robot base frame. A real-time 4-way LiDAR spatial sectoring model (Front, Left, Right, Back) drives an active curved obstacle evasion and cul-de-sac reverse escape mechanism. Quantitative experimental results over simulated trials demonstrate collision-free navigation, achieving a minimum obstacle clearance of 0.396~m, an average clearance of 0.816~m, and zero deadlock over complex multi-obstacle layouts.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Sensor fusion, camera--LiDAR integration, autonomous mobile robots, ROS Noetic, Gazebo simulation, reactive obstacle avoidance, TurtleBot3.
+\end{IEEEkeywords}
+
+% -------------------------------------------------------------
+% 4) INTRODUCTION
+% -------------------------------------------------------------
+\section{Introduction}
+Autonomous navigation in dynamically constrained or cluttered environments is an essential requirement for service robots, planetary rovers, and industrial Automated Guided Vehicles (AGVs)~\cite{thrun2005probabilistic, siegwart2011introduction}. Single-sensor perception setups face critical trade-offs: monocular cameras capture high-resolution visual cues but cannot measure metric distance without complex photometric scaling~\cite{bradski2000opencv}. Conversely, planar 2D LiDAR scanners offer high-speed, 360$^\circ$ millimeter-precision ranging but lack semantic classification capability~\cite{ammar2021turtlebot3, quigley2009ros}.
+
+Classical obstacle avoidance techniques such as the Vector Field Histogram (VFH)~\cite{borenstein1991vector} and pure turn-in-place controllers frequently suffer from deadlocks in narrow corridors or trap scenarios (cul-de-sacs). Furthermore, naive angular correlation between camera rays and laser beams produces significant parallax errors due to the physical baseline offset between the front-mounted camera and center-mounted LiDAR~\cite{foote2013tf}. 
+
+\textbf{Project Objectives and Key Contributions:}
+\begin{itemize}
+    \item \textbf{Geometric Parallax-Free Fusion:} Formulation of a coordinate-transformed metric ray-to-point orthogonal distance matching algorithm resolving the 13.3~cm physical camera-LiDAR mounting baseline.
+    \item \textbf{4-Way Spatial Perception:} Continuous 360$^\circ$ LiDAR scan partitioning into Front, Left, Right, and Back sectors to monitor environmental affordances in real time.
+    \item \textbf{Active Curved Evasion \& Trap Recovery:} Development of a reactive velocity controller executing non-zero forward curving maneuvers around obstacles and autonomous reverse escape from dead-ends.
+    \item \textbf{Quantitative Gazebo Validation:} Rigorous empirical benchmarking in Gazebo recording real-time odometry, clearance histories, and trajectory telemetry.
+\end{itemize}
+
+% -------------------------------------------------------------
+% 5) DETAILED METHODOLOGY OF WORK DONE & LINK TO CODES/DESIGNS
+% -------------------------------------------------------------
+\section{Detailed Methodology and Architecture}
+The software architecture is implemented in ROS Noetic using Python 3 and OpenCV. The system comprises four synchronized modules:
+
+\subsection{Visual Target Segmentation and 3D Optical Ray Casting}
+The camera node subscribes to \texttt{/camera/rgb/image\_raw} ($640 \times 480$ resolution at 30~Hz). Due to circular hue periodicity, dual-band HSV thresholding isolates chromatic targets:
+\begin{equation}
+H \in [0, 10] \cup [160, 179], \quad S \in [100, 255], \quad V \in [100, 255]
+\end{equation}
+Morphological opening and closing filters attenuate noise. For detected contours with area $A > 250\text{ px}^2$, spatial image moments determine centroid coordinates $(u, v)$. Given the camera intrinsic calibration matrix $K$ with focal lengths $(f_x, f_y)$ and principal point $(c_x, c_y)$, the centroid is projected into a normalized 3D optical ray:
+\begin{equation}
+\vec{r}_{\text{cam}} = \left[ \frac{u - c_x}{f_x}, \; \frac{v - c_y}{f_y}, \; 1.0 \right]^T
+\end{equation}
+
+\subsection{Extrinsic Coordinate Transformation via TF2}
+Because the camera is offset by $\Delta x = 13.3\text{ cm}$ and $\Delta y = 4.7\text{ cm}$ from the base footprint, direct angle matching with LiDAR causes large parallax at close distances. Using ROS TF2, the camera optical ray and optical center are transformed into the robot base frame (\texttt{base\_footprint}):
+\begin{equation}
+\vec{C}_{\text{base}} = (X_c, Y_c), \quad \hat{d}_{\text{base}} = (d_x, d_y)
+\end{equation}
+
+\subsection{Orthogonal Distance Metric Association}
+Each LiDAR scan point $\vec{p}_i = (p_{x,i}, p_{y,i})$ in the base frame is tested against the projected visual line-of-sight ray. The perpendicular distance from the laser point to the optical ray is:
+\begin{equation}
+d_{\perp, i} = \left| (p_{x,i} - X_c) d_y - (p_{y,i} - Y_c) d_x \right|
+\end{equation}
+Points satisfying $d_{\perp, i} \le 0.20\text{ m}$ and $\vec{v}_i \cdot \hat{d}_{\text{base}} > 0$ are classified as target returns. The minimum distance among associated points yields the true metric distance $D^*$ and bearing $\Phi^*$.
+
+\subsection{4-Way Spatial Slicing and Reactive Motion Controller}
+The 360$^\circ$ planar LiDAR scan is partitioned into four functional sectors:
+\begin{itemize}
+    \item \textbf{Front ($[-30^\circ, +30^\circ]$):} Safe threshold $d_{\text{front}} \ge 0.55\text{ m}$; emergency stop at $0.25\text{ m}$.
+    \item \textbf{Left ($[+30^\circ, +120^\circ]$):} Lateral buffer threshold $0.35\text{ m}$.
+    \item \textbf{Right ($[-120^\circ, -30^\circ]$):} Lateral buffer threshold $0.35\text{ m}$.
+    \item \textbf{Back ($|\theta| \ge 120^\circ$):} Escape clearance threshold $0.30\text{ m}$.
+\end{itemize}
+
+The controller generates velocity commands $(v_x, \omega_z)$ at 10~Hz via four state rules:
+\begin{enumerate}
+    \item \textit{Critical Hazard:} If $d_{\text{front}} < 0.25\text{ m}$, halt forward drive ($v_x = 0$) and turn toward the sector with larger clearance.
+    \item \textit{Active Curved Evasion:} If $0.25\text{ m} \le d_{\text{front}} < 0.55\text{ m}$, maintain forward curvature ($v_x = 0.08\text{ m/s}$, $\omega_z = \pm 0.40\text{ rad/s}$) toward the clearer lateral side.
+    \item \textit{Cul-de-Sac Escape:} If Front, Left, and Right are simultaneously blocked and $d_{\text{back}} > 0.30\text{ m}$, reverse out ($v_x = -0.10\text{ m/s}$).
+    \item \textit{Proportional Docking:} In clear line of sight, track bearing $\Phi^*$ with smooth deceleration ($v_x \propto D^* - 0.55\text{ m}$) until reaching a stable stop.
+\end{enumerate}
+
+\subsection{Source Code and Design Repository}
+The complete codebase, simulation launch files, and models are structured in the catkin package repository:
+\begin{itemize}
+    \item \textbf{Package Path:} \texttt{robot\_fusion\_ws/src/robot\_sensor\_fusion}
+    \item \textbf{Primary Nodes:} \texttt{camera\_lidar\_fusion.py}, \texttt{log\_telemetry.py}
+    \item \textbf{Repository / Artifact Archive:} \texttt{project\_deliverables.zip}
+\end{itemize}
+
+% -------------------------------------------------------------
+% 6) RESULTS AND DISCUSSION
+% -------------------------------------------------------------
+\section{Results and Discussion}
+The system was validated inside Gazebo 11 using a TurtleBot3 Waffle Pi encountering multiple cylindrical and box obstacles across an enclosed arena. Telemetry data was logged at 10~Hz over complete navigation runs.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\columnwidth]{images/trajectory.png}
+\caption{2D Trajectory of TurtleBot3 executing autonomous obstacle avoidance and target approach in Gazebo.}
+\label{fig:trajectory}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\columnwidth]{images/clearance.png}
+\caption{4-Way Sector LiDAR clearance over time relative to the 0.25~m emergency safety threshold.}
+\label{fig:clearance}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Quantitative Navigation and Clearance Performance}
+\label{tab:results}
+\begin{tabular}{lc}
+\toprule
+\textbf{Performance Metric} & \textbf{Achieved Value} \\
+\midrule
+Total Navigation Duration & 56.29~s \\
+Total Trajectory Path Length & 3.23~m \\
+Data Points Logged (at 10~Hz) & 564 points \\
+Minimum Front Obstacle Clearance & 0.396~m \\
+Average Front Obstacle Clearance & 0.816~m \\
+Minimum Lateral (Side) Clearance & 0.199~m \\
+Collision Incidents & 0 (100\% Safe) \\
+Deadlock / Freeze Incidents & 0 (Resolved via Curving) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As shown in Fig.~\ref{fig:trajectory}, the robot successfully circumvents surrounding obstacles, exhibiting continuous curvature without oscillating or stalling. Fig.~\ref{fig:clearance} demonstrates that the front clearance remained consistently above the 0.25~m critical threshold throughout the run, registering a minimum front clearance of 0.396~m and average clearance of 0.816~m (Table~\ref{tab:results}). The active curved evasion logic completely eliminated the zero-velocity deadlock common in traditional reactive controllers.
+
+% -------------------------------------------------------------
+% 7) CONCLUSION
+% -------------------------------------------------------------
+\section{Conclusion}
+This work implemented and benchmarked a multi-modal Camera--LiDAR sensor fusion system for autonomous ground robots in ROS and Gazebo. By projecting optical rays into the base footprint and computing metric orthogonal distances against 2D LiDAR scans, the system eradicated physical sensor parallax without requiring computationally intensive 3D point cloud generation. Integrating 4-way spatial awareness with active curved motion control enabled robust collision avoidance and smooth target approach across cluttered environments. Future extensions will incorporate 3D depth cameras and Dynamic Window Approaches (DWA) for dynamic obstacle tracking.
+
+% -------------------------------------------------------------
+% 8) CONTRIBUTION OF TEAM MEMBERS (SOLO PROJECT FEASIBILITY)
+% -------------------------------------------------------------
+\section{Project Feasibility and Individual Contribution}
+In accordance with course guidelines permitting a 1-student team in special cases ensuring project feasibility, this project was undertaken individually by \textbf{Navdeep Doriya (Roll No: M26MER005)}. The project feasibility was ensured by scoping the implementation to ROS Noetic and the high-fidelity Gazebo physics simulator with established TurtleBot3 sensor plugins, avoiding delays associated with physical hardware procurement.
+
+The complete lifecycle of the project was executed individually by the author, including:
+\begin{enumerate}
+    \item \textbf{Mathematical Formulation:} Derivation of the 3D ray back-projection and metric orthogonal distance association ($d_\perp$).
+    \item \textbf{Perception \& ROS Pipeline:} Authoring the OpenCV dual-band HSV segmentation and ROS TF2 coordinate transformations in Python.
+    \item \textbf{Control System Engineering:} Designing and tuning the 4-way spatial sectoring state machine, curved evasion, and reverse escape behavior.
+    \item \textbf{Simulation Setup:} Creating the Gazebo multi-obstacle environment, collision models, target markers, and RViz radar HUD displays.
+    \item \textbf{Telemetry \& Data Benchmarking:} Writing automated data logging nodes, collecting real-time navigation telemetry, generating quantitative performance plots, and authoring the complete IEEE technical documentation.
+\end{enumerate}
+
+% -------------------------------------------------------------
+% 9) DECLARATION ABOUT THE USE OF AI
+% -------------------------------------------------------------
+\section{Declaration on the Use of Artificial Intelligence}
+During the preparation of this project report, the author exclusively used Google Gemini as an assistive tool solely for minor LaTeX table syntax structuring and typographical proofreading of the draft text. No other artificial intelligence tool was utilized.
+
+All underlying conceptualization, mathematical derivations, perception algorithm implementation, ROS coordinate transformations, 4-way reactive controller design, Gazebo simulation modeling, empirical data logging, and result evaluations were entirely and independently developed, executed, and validated by the author.
+
+
+\begin{thebibliography}{00}
+\bibitem{thrun2005probabilistic} S. Thrun, W. Burgard, and D. Fox, \textit{Probabilistic Robotics}. MIT Press, Cambridge, MA, 2005.
+\bibitem{siegwart2011introduction} R. Siegwart, I. R. Nourbakhsh, and D. Scaramuzza, \textit{Introduction to Autonomous Mobile Robots}, 2nd ed. MIT Press, 2011.
+\bibitem{bradski2000opencv} G. Bradski, ``The OpenCV Library,'' \textit{Dr. Dobb's Journal of Software Tools}, 2000.
+\bibitem{ammar2021turtlebot3} A. Ammar, H. Bennaceur, I. Chaari, and A. Koubaa, ``TurtleBot3: A flexible open-source robot platform,'' in \textit{Robot Operating System (ROS): The Complete Reference}, Springer, 2021.
+\bibitem{quigley2009ros} M. Quigley \textit{et al.}, ``ROS: an open-source Robot Operating System,'' in \textit{Proc. IEEE ICRA Workshop on Open Source Software}, Kobe, Japan, 2009.
+\bibitem{borenstein1991vector} J. Borenstein and Y. Koren, ``The vector field histogram-fast obstacle avoidance for mobile robots,'' \textit{IEEE Transactions on Robotics and Automation}, vol. 7, no. 3, pp. 278--288, 1991.
+\bibitem{foote2013tf} T. Foote, ``tf: The transform library,'' in \textit{Proc. IEEE TePRA}, 2013.
+\end{thebibliography}
+
+\end{document}

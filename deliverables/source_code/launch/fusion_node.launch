@@ -1,0 +1,8 @@
+<launch>
+  <!-- Load Fusion Configuration Parameters -->
+  <rosparam command="load" file="$(find robot_sensor_fusion)/config/fusion_params.yaml" />
+
+  <!-- Launch Camera-LiDAR Sensor Fusion Controller Node -->
+  <node pkg="robot_sensor_fusion" type="camera_lidar_fusion.py" name="camera_lidar_fusion" output="screen">
+  </node>
+</launch>

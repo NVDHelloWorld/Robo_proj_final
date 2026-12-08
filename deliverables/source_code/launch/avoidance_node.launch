@@ -1,0 +1,5 @@
+<launch>
+  <!-- Launch Obstacle Avoidance Controller Node -->
+  <node pkg="robot_sensor_fusion" type="obstacle_avoidance.py" name="camera_lidar_fusion" output="screen">
+  </node>
+</launch>

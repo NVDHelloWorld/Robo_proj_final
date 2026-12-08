@@ -1,0 +1,60 @@
+<launch>
+  <!-- Arguments for Robot and World -->
+  <arg name="model" default="waffle" doc="model type [waffle, waffle_pi]"/>
+  <arg name="x_pos" default="-2.0"/>
+  <arg name="y_pos" default="-0.5"/>
+  <arg name="z_pos" default="0.0"/>
+  <arg name="gui" default="true"/>
+  <arg name="world_name" default="$(find turtlebot3_gazebo)/worlds/turtlebot3_world.world"/>
+
+  <!-- Arguments for Target Object (Red Cube) -->
+  <arg name="target_name" default="red_cube"/>
+  <arg name="target_sdf" default="$(find robot_sensor_fusion)/models/red_cube/red_cube.sdf"/>
+  <arg name="target_x" default="1.0"/>
+  <arg name="target_y" default="-0.5"/>
+  <arg name="target_z" default="0.15"/>
+
+  <!-- Multi-obstacle environment toggle -->
+  <arg name="multi_obstacle" default="true" doc="Spawn dynamic test obstacles in addition to arena pillars"/>
+
+  <!-- Gazebo Simulation Environment -->
+  <include file="$(find gazebo_ros)/launch/empty_world.launch">
+    <arg name="world_name" value="$(arg world_name)"/>
+    <arg name="paused" value="false"/>
+    <arg name="use_sim_time" value="true"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="headless" value="false"/>
+    <arg name="debug" value="false"/>
+  </include>
+
+  <!-- Robot Description and State Publisher -->
+  <param name="robot_description"
+         command="$(find xacro)/xacro $(find turtlebot3_description)/urdf/turtlebot3_$(arg model).urdf.xacro" />
+
+  <node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher">
+    <param name="publish_frequency" type="double" value="50.0" />
+  </node>
+
+  <!-- Spawn Robot into Gazebo in open lane -->
+  <node pkg="gazebo_ros" type="spawn_model" name="spawn_robot"
+        args="-urdf -model turtlebot3_$(arg model) -x $(arg x_pos) -y $(arg y_pos) -z $(arg z_pos) -param robot_description"
+        output="screen" />
+
+  <!-- Spawn Target (Red Cube) into Gazebo -->
+  <node pkg="gazebo_ros" type="spawn_model" name="spawn_target"
+        args="-sdf -file $(arg target_sdf) -model $(arg target_name) -x $(arg target_x) -y $(arg target_y) -z $(arg target_z)"
+        output="screen" />
+
+  <!-- Additional obstacles in navigable corridors -->
+  <group if="$(arg multi_obstacle)">
+    <!-- Obstacle in the direct lane toward target -->
+    <node pkg="gazebo_ros" type="spawn_model" name="spawn_obs_corridor"
+          args="-sdf -file $(find robot_sensor_fusion)/models/obstacle_cylinder/model.sdf -model obs_cylinder_corridor -x -0.3 -y -0.5 -z 0.35"
+          output="screen" />
+
+    <!-- Extra obstacle in adjacent opening -->
+    <node pkg="gazebo_ros" type="spawn_model" name="spawn_obs_side"
+          args="-sdf -file $(find robot_sensor_fusion)/models/obstacle_box/model.sdf -model obs_box_side -x 0.5 -y 0.3 -z 0.35"
+          output="screen" />
+  </group>
+</launch>
